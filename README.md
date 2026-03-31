@@ -1,200 +1,215 @@
 # WP-Toolkit-Login-Button-Sync
 
-Fix the **Login button** in cPanel WordPress Toolkit that stops working after changing passwords in the WordPress dashboard.
+แก้ปัญหา **ปุ่ม Login** ใน cPanel WordPress Toolkit ที่ใช้งานไม่ได้หลังเปลี่ยนรหัสผ่านใน WordPress dashboard
 
-## Problem
+## ปัญหา
 
-When you change a WordPress admin password through the WordPress dashboard, the **Login button in WP Toolkit stops working** — it asks you to enter a password every time instead of auto-login.
+เมื่อเปลี่ยนรหัสผ่าน admin ผ่าน WordPress dashboard ปุ่ม Login ใน WP Toolkit จะ **ใช้งานไม่ได้** — ให้ใส่รหัสผ่านใหม่ทุกครั้ง แทนที่จะ auto-login เข้าไปได้เลย
 
-This happens because WP Toolkit stores its own copy of the password internally. When you change the password in WordPress, WP Toolkit doesn't know about it — the stored password becomes outdated and the Login button breaks.
+สาเหตุเกิดจาก WP Toolkit เก็บสำเนารหัสผ่านแยกไว้ภายใน เมื่อเปลี่ยนรหัสผ่านใน WordPress ตัว WP Toolkit ไม่รับรู้ — รหัสผ่านที่เก็บไว้ก็ล้าสมัย ปุ่ม Login จึงพัง
 
 ```
-Change password via WP Toolkit    → Updates both WP DB + WP Toolkit ✓ (Login button works)
-Change password via WP Dashboard   → Updates only WP DB             ✗ (Login button breaks)
+เปลี่ยนรหัสผ่านผ่าน WP Toolkit    → อัปเดตทั้ง WP DB + WP Toolkit ✓ (ปุ่ม Login ใช้ได้)
+เปลี่ยนรหัสผ่านผ่าน WP Dashboard  → อัปเดตแค่ WP DB              ✗ (ปุ่ม Login พัง)
 ```
 
-## Solution
+## วิธีแก้
 
-This script uses `wp-toolkit --setup -generate-admin-password` to re-sync the password so WP Toolkit knows the current credentials. It scans all addon domains, checks which sites need syncing, and fixes only those — sites that are already OK are skipped.
+Script นี้ใช้คำสั่ง `wp-toolkit --setup -generate-admin-password` เพื่อ sync รหัสผ่านให้ WP Toolkit รู้จัก credentials ล่าสุด โดยจะสแกน addon domains ทั้งหมด ตรวจว่า site ไหนต้อง sync แล้วแก้เฉพาะที่มีปัญหา — site ที่ปกติจะถูกข้ามไป
 
-Includes a `setup-cron` command that runs the fix automatically every day at 4:00 AM, so you never have to worry about it again.
+มีคำสั่ง `setup-cron` สำหรับตั้งให้รัน fix อัตโนมัติทุกวันตี 4 ไม่ต้องมานั่งรันเองอีก
 
-## Features
+## คุณสมบัติ
 
-- Scans all addon domains from `/etc/userdomains` automatically
-- Filters out main domains, cPanel subdomains, `nobody`, `*`
-- Supports both path structures:
+- สแกน addon domains ทั้งหมดจาก `/etc/userdomains` อัตโนมัติ
+- กรองออก: main domains, cPanel subdomains, `nobody`, `*`
+- รองรับ 2 โครงสร้าง path:
   - `/home/USERNAME/DOMAIN/`
   - `/home/USERNAME/public_html/DOMAIN/`
-- **Check mode**: report only, no changes
-- **Fix mode**: only fixes sites that need syncing, skips the rest
-- **Cron**: runs daily, no duplicates no matter how many times you set it up
-- Generates detailed reports and logs in `/var/log/wp-toolkit-sync/`
+- **โหมด check**: ตรวจสอบอย่างเดียว ไม่เปลี่ยนอะไร
+- **โหมด fix**: แก้เฉพาะ site ที่ต้อง sync ข้ามที่ปกติ
+- **Cron**: รันทุกวัน ตั้งกี่ครั้งก็ไม่ซ้ำซ้อน
+- มี spinner + progress bar + แสดงเวลาที่ใช้
+- สร้าง report และ log ไว้ใน `/var/log/wp-toolkit-sync/`
 
-## Requirements
+## ความต้องการ
 
-- cPanel/WHM server with WordPress Toolkit installed
-- Root SSH access
-- `/usr/local/bin/wp-toolkit` (comes with WP Toolkit)
+- เซิร์ฟเวอร์ cPanel/WHM ที่ติดตั้ง WordPress Toolkit
+- SSH เข้าด้วย root
+- มี `/usr/local/bin/wp-toolkit` (มาพร้อม WP Toolkit อยู่แล้ว)
 
-## Install
+## ติดตั้ง
 
 ```bash
 curl -sL https://raw.githubusercontent.com/AnonymousVS/WP-Toolkit-Login-Button-Sync/main/wp-toolkit-login-button-sync.sh -o /usr/local/sbin/wp-toolkit-login-button-sync.sh && chmod +x /usr/local/sbin/wp-toolkit-login-button-sync.sh && echo "✓ Installed"
 ```
 
-## Usage
+## ขั้นตอนการใช้งาน (ทำทีละขั้น)
 
-### Step 1: Check (no changes, report only)
+### ขั้นตอนที่ 1: SSH เข้าเซิร์ฟเวอร์
+
+```bash
+ssh root@IP_เซิร์ฟเวอร์
+```
+
+### ขั้นตอนที่ 2: ดาวน์โหลดและติดตั้ง
+
+```bash
+curl -sL https://raw.githubusercontent.com/AnonymousVS/WP-Toolkit-Login-Button-Sync/main/wp-toolkit-login-button-sync.sh -o /usr/local/sbin/wp-toolkit-login-button-sync.sh && chmod +x /usr/local/sbin/wp-toolkit-login-button-sync.sh && echo "✓ Installed"
+```
+
+ถ้าขึ้น `✓ Installed` = สำเร็จ
+
+### ขั้นตอนที่ 3: ตรวจสอบ (ยังไม่แก้อะไร)
 
 ```bash
 wp-toolkit-login-button-sync.sh check
 ```
 
-Example output:
+ตัวอย่างผลลัพธ์:
 
 ```
-  ✓ OK (synced):          1850
-  ! Need sync:            412
-  ✗ Broken/Error:         23
-  → No WordPress/Toolkit: 89
+  ✓ OK (synced):          1850    ← ปุ่ม Login ใช้ได้อยู่แล้ว
+  ! Need sync:            412     ← ต้องแก้
+  ✗ Broken/Error:         23      ← site มีปัญหา
+  → No WordPress/Toolkit: 89      ← ไม่มี WordPress
 ```
 
-### Step 2: Test fix (dry-run, no changes)
+### ขั้นตอนที่ 4: ทดสอบก่อนแก้จริง (ยังไม่แก้อะไร)
 
 ```bash
 wp-toolkit-login-button-sync.sh fix --dry-run
 ```
 
-### Step 3: Fix
+### ขั้นตอนที่ 5: แก้ไขจริง
 
 ```bash
 wp-toolkit-login-button-sync.sh fix
 ```
 
-Type `y` and press Enter when prompted.
+จะถามว่า `ดำเนินการ? (y/N):` → พิมพ์ `y` แล้วกด Enter
 
-### Step 4: Setup daily cron (4:00 AM)
+### ขั้นตอนที่ 6: ตั้ง cron รันอัตโนมัติทุกวัน ตี 4
 
 ```bash
 wp-toolkit-login-button-sync.sh setup-cron
 ```
 
-### Step 5: Verify cron
+### ขั้นตอนที่ 7: ตรวจว่า cron เข้าจริง
 
 ```bash
 crontab -l | grep wp-toolkit
 ```
 
-Expected output:
+ต้องเห็นบรรทัดนี้:
 
 ```
 0 4 * * * /usr/local/sbin/wp-toolkit-login-button-sync.sh fix --yes >> /var/log/wp-toolkit-sync/daily.log 2>&1
 ```
 
-Done. The cron will handle everything automatically from now on.
+เห็น = เสร็จสมบูรณ์ ไม่ต้องทำอะไรอีก ✓
 
-## All Commands
-
-| Command | Description |
-|---|---|
-| `check` | Scan all addon domains and report status (no changes) |
-| `check --user USERNAME` | Check only a specific cPanel user |
-| `fix` | Fix sites that need syncing (asks for confirmation) |
-| `fix --yes` | Fix without asking (for cron) |
-| `fix --dry-run` | Show what would be fixed without making changes |
-| `fix --user USERNAME` | Fix only a specific cPanel user |
-| `setup-cron` | Set up daily cron at 4:00 AM (safe to run multiple times) |
-| `remove-cron` | Remove the cron job |
-
-## Quick Start (all commands in order)
+## คำสั่งทั้งหมด (สรุปรวม)
 
 ```bash
-# 1) SSH into your server
-ssh root@YOUR_SERVER_IP
+# 1) SSH เข้าเซิร์ฟเวอร์
+ssh root@IP_เซิร์ฟเวอร์
 
-# 2) Download and install
+# 2) ดาวน์โหลด
 curl -sL https://raw.githubusercontent.com/AnonymousVS/WP-Toolkit-Login-Button-Sync/main/wp-toolkit-login-button-sync.sh -o /usr/local/sbin/wp-toolkit-login-button-sync.sh && chmod +x /usr/local/sbin/wp-toolkit-login-button-sync.sh && echo "✓ Installed"
 
-# 3) Check current status
+# 3) ตรวจสอบ
 wp-toolkit-login-button-sync.sh check
 
-# 4) Test before fixing
+# 4) ทดสอบ
 wp-toolkit-login-button-sync.sh fix --dry-run
 
-# 5) Fix (type y and press Enter)
+# 5) แก้จริง (พิมพ์ y แล้ว Enter)
 wp-toolkit-login-button-sync.sh fix
 
-# 6) Setup daily cron at 4:00 AM
+# 6) ตั้ง cron
 wp-toolkit-login-button-sync.sh setup-cron
 
-# 7) Verify cron is set
+# 7) ตรวจ cron
 crontab -l | grep wp-toolkit
 ```
 
-## Update
+## ตารางคำสั่ง
 
-To update to the latest version, run the install command again — it overwrites the old file:
+| คำสั่ง | คำอธิบาย |
+|---|---|
+| `check` | สแกนทุก addon domain แล้วแสดงสถานะ (ไม่แก้อะไร) |
+| `check --user USERNAME` | ตรวจเฉพาะ cPanel user ที่ระบุ |
+| `fix` | แก้ site ที่ต้อง sync (ถาม confirm ก่อน) |
+| `fix --yes` | แก้โดยไม่ถาม (สำหรับ cron) |
+| `fix --dry-run` | แสดงว่าจะแก้อะไรบ้าง แต่ยังไม่แก้จริง |
+| `fix --user USERNAME` | แก้เฉพาะ cPanel user ที่ระบุ |
+| `setup-cron` | ตั้ง cron รันทุกวัน ตี 4 (ตั้งกี่ครั้งก็ไม่ซ้ำ) |
+| `remove-cron` | ลบ cron ออก |
+
+## อัปเดต
+
+รันคำสั่งติดตั้งอีกครั้ง จะ overwrite ไฟล์เก่าให้เลย:
 
 ```bash
 curl -sL https://raw.githubusercontent.com/AnonymousVS/WP-Toolkit-Login-Button-Sync/main/wp-toolkit-login-button-sync.sh -o /usr/local/sbin/wp-toolkit-login-button-sync.sh && chmod +x /usr/local/sbin/wp-toolkit-login-button-sync.sh && echo "✓ Updated"
 ```
 
-The cron does not need to be set up again — it already points to the same file.
+ไม่ต้องตั้ง cron ใหม่ — cron ที่ตั้งไว้ชี้ไปที่ไฟล์เดิมอยู่แล้ว
 
-## Logs
+## ดู Log
 
 ```bash
-# Daily cron log
+# log ของ cron รายวัน
 cat /var/log/wp-toolkit-sync/daily.log
 
-# Latest report
+# ดู report ล่าสุด
 ls -lt /var/log/wp-toolkit-sync/report-*.txt | head -5
 
-# Read a specific report
+# อ่าน report
 cat /var/log/wp-toolkit-sync/report-20260401_040001.txt
 ```
 
-## How It Works
+## หลักการทำงาน
 
 ```
 /etc/userdomains + /etc/trueuserdomains
   ↓
-Filter: addon domains only
-(remove: main domains, cPanel subdomains, nobody, *, .cp:)
+กรอง: เอาเฉพาะ addon domains
+(ตัดออก: main domains, cPanel subdomains, nobody, *, .cp:)
   ↓
-Each addon domain → check 2 paths:
+แต่ละ addon domain → เช็ค 2 paths:
   /home/USERNAME/DOMAIN/wp-config.php
   /home/USERNAME/public_html/DOMAIN/wp-config.php
   ↓
-Find WP Toolkit instance ID matching the path
+หา WP Toolkit instance ID ที่ตรงกับ domain
   ↓
-Check: does WP Toolkit have valid stored credentials?
+ตรวจ: WP Toolkit มี credentials ที่ใช้ได้หรือไม่?
   ↓
-  OK         → skip (Login button already works)
-  NEED_SYNC  → run: wp-toolkit --setup -generate-admin-password
-  BROKEN     → try fix, report if failed
-  NO_WP      → skip (not a WordPress site)
+  OK         → ข้าม (ปุ่ม Login ใช้ได้อยู่แล้ว)
+  NEED_SYNC  → รัน: wp-toolkit --setup -generate-admin-password
+  BROKEN     → ลองแก้ ถ้าไม่ได้ก็ report
+  NO_WP      → ข้าม (ไม่ใช่ WordPress site)
   ↓
 Report + Log
 ```
 
-## Uninstall
+## ถอนการติดตั้ง
 
 ```bash
-# Remove cron
+# ลบ cron
 wp-toolkit-login-button-sync.sh remove-cron
 
-# Remove script
+# ลบ script
 rm -f /usr/local/sbin/wp-toolkit-login-button-sync.sh
 
-# Remove logs (optional)
+# ลบ log (ถ้าต้องการ)
 rm -rf /var/log/wp-toolkit-sync/
 ```
 
-## Why Softaculous Doesn't Have This Problem
+## ทำไม Softaculous ไม่มีปัญหานี้
 
-Softaculous uses a completely different login mechanism — it creates a WordPress auth cookie directly using the user ID, bypassing the password entirely. WP Toolkit uses stored passwords to log in, which is why it breaks when passwords are changed outside of WP Toolkit.
+Softaculous ใช้กลไก login คนละแบบ — มันสร้าง WordPress auth cookie โดยตรงจาก user ID โดยไม่ต้องใช้รหัสผ่านเลย ในขณะที่ WP Toolkit ใช้รหัสผ่านที่เก็บไว้ในการ login ดังนั้นเมื่อรหัสผ่านถูกเปลี่ยนนอก WP Toolkit ก็เลยพัง
 
 ## License
 
