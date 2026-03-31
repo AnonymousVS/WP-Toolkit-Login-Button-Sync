@@ -1,6 +1,6 @@
 #!/bin/bash
 #===============================================================================
-# wp-toolkit-password-sync.sh v1.0
+# wp-toolkit-login-button-sync.sh v1.1
 #
 # แก้ปัญหา: ปุ่ม Login ใน WP Toolkit ไม่ sync password
 #           เมื่อเปลี่ยน User/Password ใน WordPress dashboard
@@ -15,17 +15,19 @@
 #
 # อ่าน addon domains จาก /etc/userdomains + /etc/trueuserdomains
 #
+# Install:
+#   curl -sL https://raw.githubusercontent.com/AnonymousVS/WP-Toolkit-Login-Button-Sync/main/wp-toolkit-login-button-sync.sh -o /usr/local/sbin/wp-toolkit-login-button-sync.sh && chmod +x /usr/local/sbin/wp-toolkit-login-button-sync.sh && echo "✓ Installed"
+#
 # Usage:
-#   ./wp-toolkit-password-sync.sh check                       # ตรวจสอบทั้งหมด
-#   ./wp-toolkit-password-sync.sh check --user y2026m02sv01   # เฉพาะ user
-#   ./wp-toolkit-password-sync.sh fix                         # แก้ไขทั้งหมด (ถาม confirm)
-#   ./wp-toolkit-password-sync.sh fix --yes                   # แก้ไขทั้งหมด (ไม่ถาม, สำหรับ cron)
-#   ./wp-toolkit-password-sync.sh fix --user y2026m02sv01     # เฉพาะ user
-#   ./wp-toolkit-password-sync.sh fix --dry-run               # ทดสอบก่อน
+#   wp-toolkit-login-button-sync.sh check                       # ตรวจสอบทั้งหมด
+#   wp-toolkit-login-button-sync.sh check --user y2026m02sv01   # เฉพาะ user
+#   wp-toolkit-login-button-sync.sh fix                         # แก้ไขทั้งหมด (ถาม confirm)
+#   wp-toolkit-login-button-sync.sh fix --yes                   # แก้ไขทั้งหมด (ไม่ถาม, สำหรับ cron)
+#   wp-toolkit-login-button-sync.sh fix --user y2026m02sv01     # เฉพาะ user
+#   wp-toolkit-login-button-sync.sh fix --dry-run               # ทดสอบก่อน
+#   wp-toolkit-login-button-sync.sh setup-cron                  # ตั้ง cron รันทุกวัน ตี 4
 #
-# Cron (รันทุกวัน ตี 4):
-#   0 4 * * * /root/wp-toolkit-password-sync.sh fix --yes >> /var/log/wp-toolkit-sync/daily.log 2>&1
-#
+# GitHub: https://github.com/AnonymousVS/WP-Toolkit-Login-Button-Sync
 # Author: AnonymousVS
 #===============================================================================
 
@@ -34,6 +36,8 @@ set -uo pipefail
 # ==============================================================================
 # Configuration
 # ==============================================================================
+SCRIPT_NAME="wp-toolkit-login-button-sync.sh"
+SCRIPT_PATH="/usr/local/sbin/${SCRIPT_NAME}"
 WPTK="/usr/local/bin/wp-toolkit"
 USERDOMAINS="/etc/userdomains"
 TRUEUSERDOMAINS="/etc/trueuserdomains"
@@ -41,6 +45,8 @@ LOG_DIR="/var/log/wp-toolkit-sync"
 TIMESTAMP=$(date +%Y%m%d_%H%M%S)
 LOG_FILE="${LOG_DIR}/sync-${TIMESTAMP}.log"
 REPORT_FILE="${LOG_DIR}/report-${TIMESTAMP}.txt"
+CRON_SCHEDULE="0 4 * * *"
+CRON_CMD="${SCRIPT_PATH} fix --yes >> ${LOG_DIR}/daily.log 2>&1"
 SLEEP_BETWEEN=0.2
 
 # Colors
@@ -61,17 +67,19 @@ AUTO_YES=false
 # Usage
 # ==============================================================================
 usage() {
-    cat << 'EOF'
+    cat << EOF
 
-WP Toolkit Password Sync — ตรวจสอบ + แก้ปุ่ม Login ไม่ sync password
+WP Toolkit Login Button Sync — แก้ปุ่ม Login ใน WP Toolkit ไม่ sync password
 
-Usage: wp-toolkit-password-sync.sh <COMMAND> [OPTIONS]
+Usage: ${SCRIPT_NAME} <COMMAND> [OPTIONS]
 
 COMMANDS:
   check       ตรวจสอบทุก addon domain ว่าปุ่ม Login sync อยู่หรือไม่
               (ไม่เปลี่ยนอะไร แค่ report)
   fix         แก้ไข — sync password ให้ปุ่ม Login ใช้ได้
               (เฉพาะ site ที่ตรวจแล้วว่าต้อง sync)
+  setup-cron  ตั้ง cron รันทุกวัน ตี 4 อัตโนมัติ
+              (รันกี่ครั้งก็ไม่ซ้ำซ้อน)
 
 OPTIONS:
   --user <cpanel_user>   เฉพาะ cPanel user ที่ระบุ
@@ -83,29 +91,18 @@ PATH STRUCTURES (รองรับทั้งคู่):
   /home/USERNAME/DOMAIN/
   /home/USERNAME/public_html/DOMAIN/
 
-HOW IT WORKS:
-  1) อ่าน /etc/userdomains เพื่อหา addon domains ทั้งหมด
-  2) กรองออก: main domains, cPanel subdomains, nobody, .cp:
-  3) หา WordPress installation ใน 2 path structures
-  4) ดึง WP Toolkit instance ID ที่ match กับ path
-  5) check: ทดสอบ login ผ่าน wp-toolkit — report ผลลัพธ์
-     fix:   ใช้ wp-toolkit --setup -generate-admin-password เพื่อ sync
+INSTALL + SETUP (ครั้งแรก):
+  # ติดตั้ง
+  curl -sL https://raw.githubusercontent.com/AnonymousVS/WP-Toolkit-Login-Button-Sync/main/${SCRIPT_NAME} -o ${SCRIPT_PATH} && chmod +x ${SCRIPT_PATH} && echo "✓ Installed"
 
-EXAMPLES:
-  # ตรวจสอบทั้งหมดก่อน
-  ./wp-toolkit-password-sync.sh check
+  # ตรวจสอบก่อน
+  ${SCRIPT_NAME} check
 
-  # ตรวจเฉพาะ user
-  ./wp-toolkit-password-sync.sh check --user y2026m02sv01
+  # แก้ไข
+  ${SCRIPT_NAME} fix
 
-  # ทดสอบ fix ก่อน
-  ./wp-toolkit-password-sync.sh fix --dry-run
-
-  # แก้ไขจริง
-  ./wp-toolkit-password-sync.sh fix
-
-  # แก้เฉพาะ user
-  ./wp-toolkit-password-sync.sh fix --user y2026m03sv01
+  # ตั้ง cron (รันทุกวัน ตี 4)
+  ${SCRIPT_NAME} setup-cron
 
 EOF
     exit 0
@@ -148,6 +145,12 @@ check_requirements() {
     mkdir -p "$LOG_DIR"
 }
 
+# check เฉพาะ root (สำหรับ setup-cron ที่ไม่ต้องตรวจ WPTK/userdomains)
+check_root() {
+    [[ $EUID -ne 0 ]] && { echo -e "${R}Error: ต้องรัน root${N}"; exit 1; }
+    mkdir -p "$LOG_DIR"
+}
+
 # ==============================================================================
 # Build WP Toolkit instance index (ID → path mapping)
 # ทำครั้งเดียว เก็บใน associative array เพื่อ lookup เร็ว
@@ -175,7 +178,6 @@ build_wptk_index() {
 
         if [[ -n "$path" ]]; then
             WPTK_PATH_TO_ID["$path"]="$id"
-            # เก็บทั้งแบบมี / และไม่มี
             WPTK_PATH_TO_ID["${path}/"]="$id"
         fi
 
@@ -283,7 +285,6 @@ find_wptk_instance() {
 
 # ==============================================================================
 # ทดสอบว่า WP Toolkit Login button ใช้งานได้หรือไม่
-# ตรวจว่า WP Toolkit "รู้จัก" admin credentials หรือเปล่า
 # Return: 0=OK (sync แล้ว), 1=NEED_SYNC, 2=BROKEN/ERROR
 # ==============================================================================
 check_login_status() {
@@ -299,11 +300,7 @@ check_login_status() {
         return 2
     fi
 
-    # ลองดึง admin credentials ที่ WP Toolkit เก็บไว้
-    # ถ้า WP Toolkit รู้จัก password → จะมี "Password" field ใน info
-    # ถ้าไม่รู้จัก → จะไม่มี หรือเป็นค่าว่าง
-    #
-    # วิธีที่แม่นยำที่สุด: ลอง wp-toolkit --wp-cli เพื่อตรวจ admin user
+    # ตรวจว่ามี admin user หรือไม่ผ่าน wp-cli
     local admin_check
     admin_check=$($WPTK --wp-cli -instance-id "$instance_id" -- user list \
         --role=administrator --fields=ID,user_login --format=csv 2>&1)
@@ -321,18 +318,11 @@ check_login_status() {
     fi
 
     # ตรวจว่า WP Toolkit มี stored password หรือไม่
-    # ใช้ --setup แบบ query-only (ไม่เปลี่ยนอะไร)
-    # ถ้า WP Toolkit รู้ password → status ใน info จะแสดง "admin" field ปกติ
-    # ถ้าไม่รู้ → ต้อง sync
-    #
-    # วิธีตรวจที่ดีที่สุดสำหรับ cPanel WP Toolkit:
-    # ดูว่า "administrator" section ใน --info มี credentials ครบหรือไม่
     if echo "$info" | grep -qi "administrator.*password\|password.*stored\|credentials"; then
         return 0  # OK
     fi
 
     # ถ้าไม่แน่ใจ → mark เป็น NEED_SYNC (safe default)
-    # เพราะการ re-sync ไม่ทำให้ site พัง แค่ reset password
     return 1
 }
 
@@ -370,12 +360,73 @@ sync_instance_password() {
 }
 
 # ==============================================================================
+# COMMAND: setup-cron — ตั้ง cron รันทุกวัน ตี 4
+# รันกี่ครั้งก็ไม่ซ้ำซ้อน (ลบเก่าก่อน แล้วเพิ่มใหม่)
+# ==============================================================================
+cmd_setup_cron() {
+    echo ""
+    echo -e "${C}══════════════════════════════════════════════════════════════════${N}"
+    echo -e "${C}  Setup Cron — รันทุกวัน ตี 4${N}"
+    echo -e "${C}══════════════════════════════════════════════════════════════════${N}"
+    echo ""
+
+    # ตรวจว่า script อยู่ใน /usr/local/sbin/ หรือไม่
+    if [[ ! -f "$SCRIPT_PATH" ]]; then
+        echo -e "  ${Y}[!]${N} ไม่พบ script ที่ ${SCRIPT_PATH}"
+        echo -e "  ${Y}[!]${N} กำลัง copy ไปวาง..."
+        local current_script
+        current_script=$(readlink -f "$0")
+        cp "$current_script" "$SCRIPT_PATH"
+        chmod +x "$SCRIPT_PATH"
+        echo -e "  ${G}[✓]${N} Copy สำเร็จ: ${SCRIPT_PATH}"
+        echo ""
+    fi
+
+    # ลบ cron เก่าที่มีชื่อ script นี้ออกก่อน แล้วเพิ่มใหม่
+    # → รันกี่ครั้งก็ได้ cron แค่ 1 บรรทัดเสมอ
+    local cron_line="${CRON_SCHEDULE} ${CRON_CMD}"
+
+    (crontab -l 2>/dev/null | grep -v "wp-toolkit-login-button-sync"; echo "$cron_line") | crontab -
+
+    # ตรวจว่าเข้าแล้ว
+    if crontab -l 2>/dev/null | grep -q "wp-toolkit-login-button-sync"; then
+        echo -e "  ${G}[✓]${N} Cron ตั้งเรียบร้อย"
+        echo ""
+        echo -e "  Schedule:  ${W}ทุกวัน ตี 4:00${N}"
+        echo -e "  Command:   ${B}${SCRIPT_PATH} fix --yes${N}"
+        echo -e "  Log:       ${B}${LOG_DIR}/daily.log${N}"
+        echo ""
+        echo -e "  ${C}ตรวจสอบ cron:${N}  crontab -l | grep wp-toolkit"
+        echo -e "  ${C}ลบ cron:${N}       ${SCRIPT_NAME} remove-cron"
+    else
+        echo -e "  ${R}[✗]${N} ตั้ง cron ไม่สำเร็จ"
+    fi
+
+    echo ""
+}
+
+# ==============================================================================
+# COMMAND: remove-cron — ลบ cron ออก
+# ==============================================================================
+cmd_remove_cron() {
+    echo ""
+    (crontab -l 2>/dev/null | grep -v "wp-toolkit-login-button-sync") | crontab -
+
+    if ! crontab -l 2>/dev/null | grep -q "wp-toolkit-login-button-sync"; then
+        echo -e "  ${G}[✓]${N} Cron ถูกลบเรียบร้อย"
+    else
+        echo -e "  ${R}[✗]${N} ลบ cron ไม่สำเร็จ"
+    fi
+    echo ""
+}
+
+# ==============================================================================
 # COMMAND: check — ตรวจสอบทุก addon domain
 # ==============================================================================
 cmd_check() {
     echo ""
     echo -e "${C}══════════════════════════════════════════════════════════════════${N}"
-    echo -e "${C}  WP Toolkit Password Sync — CHECK MODE${N}"
+    echo -e "${C}  WP Toolkit Login Button Sync — CHECK MODE${N}"
     echo -e "${C}  ตรวจสอบว่า addon domain ไหนที่ปุ่ม Login ไม่ sync password${N}"
     echo -e "${C}══════════════════════════════════════════════════════════════════${N}"
     echo ""
@@ -399,7 +450,7 @@ cmd_check() {
 
     # Report header
     {
-        echo "WP Toolkit Password Sync Report"
+        echo "WP Toolkit Login Button Sync Report"
         echo "Generated: $(date)"
         echo "Server: $(hostname)"
         [[ -n "$FILTER_USER" ]] && echo "Filter: ${FILTER_USER}"
@@ -492,7 +543,7 @@ cmd_check() {
 cmd_fix() {
     echo ""
     echo -e "${C}══════════════════════════════════════════════════════════════════${N}"
-    echo -e "${C}  WP Toolkit Password Sync — FIX MODE${N}"
+    echo -e "${C}  WP Toolkit Login Button Sync — FIX MODE${N}"
     echo -e "${C}  Sync password ให้ปุ่ม Login ใช้งานได้${N}"
     echo -e "${C}══════════════════════════════════════════════════════════════════${N}"
     echo ""
@@ -520,7 +571,7 @@ cmd_fix() {
 
     [[ $TOTAL -eq 0 ]] && { echo -e "  ${Y}ไม่พบ addon domain${N}"; return; }
 
-    # Confirm
+    # Confirm (ข้ามถ้า --yes หรือ --dry-run)
     if ! $DRY_RUN && ! $AUTO_YES; then
         echo -e "  ${Y}จะตรวจสอบแต่ละ site ก่อน — เฉพาะ site ที่ต้อง sync เท่านั้นจะถูกแก้${N}"
         echo ""
@@ -531,7 +582,7 @@ cmd_fix() {
 
     # Report header
     {
-        echo "WP Toolkit Password Sync Fix Report"
+        echo "WP Toolkit Login Button Sync Fix Report"
         echo "Generated: $(date)"
         echo "Dry Run: ${DRY_RUN}"
         echo "============================================================"
@@ -671,7 +722,7 @@ print_check_summary() {
 
     if [[ $NEED_SYNC -gt 0 ]]; then
         echo -e "  ${Y}→ มี ${NEED_SYNC} site ที่ต้อง sync password${N}"
-        echo -e "  ${Y}  รัน: ./wp-toolkit-password-sync.sh fix${N}"
+        echo -e "  ${Y}  รัน: ${SCRIPT_NAME} fix${N}"
         echo ""
     fi
 
@@ -709,7 +760,7 @@ print_fix_summary() {
 
     if $DRY_RUN && [[ $NEED_SYNC -gt 0 ]]; then
         echo -e "  ${Y}→ มี ${NEED_SYNC} site ที่ต้อง sync${N}"
-        echo -e "  ${Y}  รัน: ./wp-toolkit-password-sync.sh fix (ไม่ใส่ --dry-run)${N}"
+        echo -e "  ${Y}  รัน: ${SCRIPT_NAME} fix (ไม่ใส่ --dry-run)${N}"
         echo ""
     fi
 
@@ -744,10 +795,10 @@ done
 # ==============================================================================
 # Main
 # ==============================================================================
-check_requirements
-
 case "$COMMAND" in
-    check)   cmd_check ;;
-    fix)     cmd_fix ;;
-    *)       echo -e "${R}Unknown command: ${COMMAND}${N}"; usage ;;
+    setup-cron)   check_root; cmd_setup_cron ;;
+    remove-cron)  check_root; cmd_remove_cron ;;
+    check)        check_requirements; cmd_check ;;
+    fix)          check_requirements; cmd_fix ;;
+    *)            echo -e "${R}Unknown command: ${COMMAND}${N}"; usage ;;
 esac
